@@ -1,10 +1,39 @@
 import argparse
 import json
+import subprocess
 import sys
 import time
 import urllib.request
 
 COMFY_URL = "http://127.0.0.1:8188"
+
+
+def ensure_comfyui(timeout=120):
+    try:
+        with urllib.request.urlopen(f"{COMFY_URL}/system_stats", timeout=2) as r:
+            if r.status == 200:
+                return
+    except Exception:
+        pass
+    print("Starting ComfyUI...", flush=True)
+    logf = open("/content/comfyui.log", "w")
+    subprocess.Popen(
+        ["python3", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
+        cwd="/content/ComfyUI",
+        stdout=logf,
+        stderr=subprocess.STDOUT,
+    )
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"{COMFY_URL}/system_stats", timeout=2) as r:
+                if r.status == 200:
+                    print("ComfyUI ready", flush=True)
+                    return
+        except Exception:
+            pass
+        time.sleep(2)
+    raise RuntimeError("ComfyUI did not start in time")
 
 
 def post_prompt(prompt_graph):
@@ -210,6 +239,7 @@ def main():
     ap.add_argument("--height", type=int, default=768)
     ap.add_argument("--length", type=int, default=192)
     args = ap.parse_args()
+    ensure_comfyui()
 
     for s in SHOTS:
         t0 = time.time()
